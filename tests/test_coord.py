@@ -134,6 +134,11 @@ def test_run_releases_on_failure(db):
     assert snap(db, "x")["held"] == []
 
 
+def test_run_resolves_bare_command_name(db):
+    r = coord(db, "run", "x", "--holder", "h", "--note", "n", "--", "python", "-c", "print('ran')")
+    assert r.returncode == 0 and "ran" in r.stdout, r.stderr
+
+
 def test_wait_does_not_take(db, holder):
     t = coord(db, "acquire", "gpu", "--pid", str(holder().pid)).stdout.strip()
     w = spawn(db, "wait", "gpu")

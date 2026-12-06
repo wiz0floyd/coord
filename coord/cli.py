@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -63,8 +64,9 @@ def cmd_run(a, store):
     if ticket is None:
         print(f"coord: timed out waiting for {a.resource!r}", file=sys.stderr)
         return TIMEOUT
+    cmd = [shutil.which(a.command[0]) or a.command[0], *a.command[1:]]
     try:
-        return subprocess.call(a.command)
+        return subprocess.call(cmd)
     except KeyboardInterrupt:
         return 130
     finally:
@@ -158,7 +160,6 @@ def main(argv=None):
 
     sp = sub.add_parser("run", help="acquire RES, run CMD, release when it exits")
     sp.add_argument("resource"); common(sp)
-    sp.add_argument("command", nargs=argparse.REMAINDER)
     sp.set_defaults(fn=cmd_run)
 
     sp = sub.add_parser("acquire", help="block until RES is granted; prints ticket id")
@@ -189,11 +190,16 @@ def main(argv=None):
         sp.add_argument("--json", action="store_true")
         sp.set_defaults(fn=cmd_list, full=full)
 
+    argv = list(sys.argv[1:] if argv is None else argv)
+    command = []
+    if "--" in argv:  # everything after the first -- is the wrapped command, verbatim
+        i = argv.index("--")
+        argv, command = argv[:i], argv[i + 1:]
     a = p.parse_args(argv)
     if a.sub == "run":
-        a.command = a.command[1:] if a.command[:1] == ["--"] else a.command
+        a.command = command
         if not a.command:
-            p.error("run needs a command after --")
+            p.error("run needs a command: coord run RES [options] -- CMD ...")
     store = Store(a.db)
     return a.fn(a, store)
 
