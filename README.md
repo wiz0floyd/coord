@@ -11,7 +11,9 @@ coord release TICKET|RES               # RES = your session's held tickets on RE
 coord wait RES [--timeout S] [--on-available CMD]               # block until free, don't take it
 coord heartbeat TICKET | forget TICKET | set-capacity RES N
 ```
-Exit codes: 0 ok, 2 timeout, 3 nothing to release / no such ticket.
+Exit codes: 0 ok, 2 timeout, 3 nothing to release / no such ticket, 4 the `--pid` process is not running (in Git Bash, `$!` is not a Windows PID: use `$(cat /proc/$!/winpid)`).
+
+Bind holds to the process doing the work: prefer `coord run`, and for servers use `coord acquire RES --pid <server pid>`. A hold bound to an agent session (`acquire` without `--pid`) lasts until the session exits.
 
 - **Fair**: strict FIFO per resource; `set-capacity` makes a pool of N slots.
 - **Notify**: each waiter sleeps on its own named Windows event; releases signal it (sub-second wake), 2 s poll fallback.

@@ -122,6 +122,24 @@ def test_dead_holder_reaped(db, holder):
     assert w.returncode == 0
 
 
+def test_acquire_dead_pid_fails_fast(db, holder):
+    h = holder(); h.kill(); h.wait()
+    t = time.monotonic()
+    r = coord(db, "acquire", "gpu", "--pid", str(h.pid), "--timeout", "10")
+    assert r.returncode == 4 and time.monotonic() - t < 5, r.stderr
+    assert snap(db, "gpu")["held"] == [] and snap(db, "gpu")["queue"] == []
+
+
+def test_waiter_pid_dies_while_queued(db, holder):
+    coord(db, "acquire", "gpu", "--pid", str(holder().pid))
+    wp = holder()
+    w = spawn(db, "acquire", "gpu", "--pid", str(wp.pid))
+    assert wait_for(lambda: len(snap(db, "gpu")["queue"]) == 1)
+    wp.kill(); wp.wait()
+    w.communicate(timeout=10)
+    assert w.returncode == 4
+
+
 def test_lease_expiry(db, holder):
     coord(db, "acquire", "port", "--pid", str(holder().pid), "--lease", "1")
     r = coord(db, "acquire", "port", "--pid", str(holder().pid), "--timeout", "8")

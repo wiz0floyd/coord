@@ -10,7 +10,7 @@ import time
 from . import notify, procs
 from .store import Store
 
-OK, TIMEOUT, NOT_HOLDER = 0, 2, 3
+OK, TIMEOUT, NOT_HOLDER, BAD_PID = 0, 2, 3, 4
 POLL_S = 2.0
 
 
@@ -34,16 +34,26 @@ def _block_until(store, ticket, check, timeout):
         w.close()
 
 
+class PidGone(Exception):
+    pass
+
+
 def _acquire(store, res, pid, holder, note, lease, timeout, quiet=False):
+    """Ticket id once held; None on timeout. Raises PidGone if the bound process is (or becomes) dead."""
+    if pid and not procs.alive(pid):
+        raise PidGone(pid)
     ticket = store.enqueue(res, pid, holder, note, lease)
     state = store.try_grant(ticket)
     if state == "waiting" and not quiet:
         _print_holders(store, res, prefix=f"coord: waiting for {res!r}; ")
-    ok = state == "held" or _block_until(store, ticket, lambda: store.try_grant(ticket) == "held", timeout)
-    if not ok:
-        store.remove(ticket)
-        return None
-    return ticket
+    if state == "waiting":
+        state = _block_until(store, ticket, lambda: (s := store.try_grant(ticket)) != "waiting" and (s or "gone"), timeout)
+    if state == "held":
+        return ticket
+    store.remove(ticket)
+    if state == "gone" or state is None:
+        raise PidGone(pid)
+    return None
 
 
 def _print_holders(store, res, prefix=""):
@@ -201,7 +211,12 @@ def main(argv=None):
         if not a.command:
             p.error("run needs a command: coord run RES [options] -- CMD ...")
     store = Store(a.db)
-    return a.fn(a, store)
+    try:
+        return a.fn(a, store)
+    except PidGone as e:
+        print(f"coord: process {e.args[0]} is not running (in Git Bash use $(cat /proc/$!/winpid), not $!)",
+              file=sys.stderr)
+        return BAD_PID
 
 
 if __name__ == "__main__":
