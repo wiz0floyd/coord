@@ -10,7 +10,7 @@ import time
 from . import notify, procs
 from .store import Store
 
-OK, TIMEOUT, NOT_HOLDER, BAD_PID = 0, 2, 3, 4
+OK, USAGE, TIMEOUT, NOT_HOLDER, BAD_PID = 0, 1, 2, 3, 4
 POLL_S = 2.0
 
 
@@ -84,6 +84,10 @@ def cmd_run(a, store):
 
 
 def cmd_acquire(a, store):
+    if a.pid is None and a.lease is None:
+        print("coord: acquire needs --pid <process doing the work> or --lease <seconds>"
+              " (or use `coord run RES -- CMD`)", file=sys.stderr)
+        return USAGE
     pid = a.pid if a.pid is not None else procs.session_pid()
     ticket = _acquire(store, a.resource, pid, a.holder, a.note, a.lease, a.timeout)
     if ticket is None:
@@ -174,7 +178,8 @@ def main(argv=None):
 
     sp = sub.add_parser("acquire", help="block until RES is granted; prints ticket id")
     sp.add_argument("resource"); common(sp)
-    sp.add_argument("--pid", type=int, help="process whose life bounds the hold (default: calling agent session)")
+    sp.add_argument("--pid", type=int, help="process doing the work; the hold dies with it. "
+                    "Required unless --lease is given (then the hold binds to the calling agent session)")
     sp.set_defaults(fn=cmd_acquire)
 
     sp = sub.add_parser("release", help="release a ticket id, or your held tickets on RES")

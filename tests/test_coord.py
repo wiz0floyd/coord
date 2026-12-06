@@ -122,6 +122,15 @@ def test_dead_holder_reaped(db, holder):
     assert w.returncode == 0
 
 
+def test_acquire_requires_pid_or_lease(db):
+    r = coord(db, "acquire", "gpu")
+    assert r.returncode == 1 and "--pid" in r.stderr
+    assert snap(db, "gpu")["held"] == [] and snap(db, "gpu")["queue"] == []
+    r = coord(db, "acquire", "gpu", "--lease", "60")  # session-bound + lease is allowed
+    assert r.returncode == 0, r.stderr
+    coord(db, "release", r.stdout.strip())
+
+
 def test_acquire_dead_pid_fails_fast(db, holder):
     h = holder(); h.kill(); h.wait()
     t = time.monotonic()
